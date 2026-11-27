@@ -810,3 +810,91 @@ export const fxBlob = (p: Pen, col: string) => {
   for (const [r, k] of [[0, 0], [0.5, 0.04], [0.64, 0.18], [0.76, 0.42], [0.87, 0.72], [0.95, 0.92], [1, 1]] as const) gr.addColorStop(r, mix(col, WHITE, k));
   g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
 };
+
+// ---------------- mounts: 2D galloping horse + rider, same flat ink style ----------------
+export type HorseOpts = {
+  /** 0..1 gallop cycle; four held phases, like the four beat footfalls of the foot soldiers */
+  phase?: number; coat?: "brown" | "white"; light?: number; seed?: number;
+  rider?: Outfit | null; riderExpr?: Expr;
+};
+const GALLOP: [number, number][][] = [
+  [[-92, 0], [64, -48], [-44, -66], [104, 0]],
+  [[-44, -28], [98, 0], [-86, 0], [42, -52]],
+  [[58, 0], [-38, -62], [92, 0], [-88, -30]],
+  [[96, -44], [-84, 0], [46, -54], [-32, 0]],
+];
+export const horse = (p: Pen, opts: HorseOpts = {}) => {
+  const { phase = 0, coat = "brown", light = DEF_LIGHT, seed = 1, rider = null, riderExpr = "stern" } = opts;
+  const base = coat === "brown" ? "#9a6238" : "#efe9de";
+  const shadeCol = mul(base, SH_FELT), mane = coat === "brown" ? "#4a2f1e" : "#b7b2a6";
+  const step = Math.min(3, Math.floor((((phase % 1) + 1) % 1) * 4));
+  const hips: P2[] = [[352, 586], [442, 592], [566, 586], [654, 574]];
+  const leg = (i: number, near: boolean) => {
+    const [dx, lift] = GALLOP[step][i], hip = hips[i], hoof: P2 = [hip[0] + dx, 948 - lift];
+    const knee: P2 = [(hip[0] + hoof[0]) / 2 + (near ? 18 : -12), (hip[1] + hoof[1]) / 2 + 16];
+    p.line([hip, knee, hoof], near ? base : shadeCol, 30);
+    p.poly([[hoof[0] - 17, hoof[1] - 9], [hoof[0] + 18, hoof[1] - 9], [hoof[0] + 18, hoof[1] + 9], [hoof[0] - 17, hoof[1] + 9]], INK, 0);
+  };
+  // tail + far legs sit behind the barrel
+  p.line([[336, 486], [226, 452], [158, 512], [124, 590]], mane, 26);
+  for (const i of [1, 3]) leg(i, false);
+  const body = ellPts(500, 522, 224, 116, 0, 360, -4);
+  p.shadedFill(body, base, shadeCol, light, 220, 0.35);
+  p.inkRing(body, 11, thickAngle(light));
+  // neck, poll and muzzle
+  p.poly([[612, 482], [706, 362], [766, 346], [786, 382], [742, 430], [680, 500]], base, 11);
+  p.poly([[760, 344], [806, 336], [838, 362], [830, 404], [778, 400]], base, 11);
+  p.poly([[706, 360], [730, 292], [748, 356]], mane, 9);
+  p.poly([[770, 350], [790, 290], [800, 352]], mane, 9);
+  p.dot(790, 372, 7, INK);
+  p.dot(823, 388, 5, INK);
+  p.band([[770, 398], [812, 404]], "#6b4a2e", 7, 3);
+  p.line([[640, 470], [586, 430], [536, 394], [480, 378]], mane, 20); // mane along the neck
+  for (const i of [0, 2]) leg(i, true);
+  if (rider) {
+    const blanket = rider.jacket;
+    p.poly([[420, 452], [574, 452], [604, 596], [396, 596]], blanket, 10);
+    p.band([[400, 590], [600, 590]], "#d8b35c", 12, 3);
+    p.line([[560, 470], [640, 430], [724, 412]], "#6b4a2e", 8); // reins
+    const g = p.g;
+    g.save(); g.translate(326, -46); g.scale(0.58, 0.58);
+    bodySide(new Pen(g), rider, { expr: riderExpr, mode: "stand", light, seed, blink: 0 });
+    g.restore();
+  }
+};
+
+/** Darius's light war-cart: two spoked wheels, a wooden box and the king standing inside. */
+export const chariot = (p: Pen, opts: { phase?: number; light?: number; seed?: number; rider?: Outfit } = {}) => {
+  const { phase = 0, light = DEF_LIGHT, seed = 1, rider } = opts;
+  const g = p.g;
+  g.save(); g.translate(270, 48); g.scale(0.72, 0.72); horse(new Pen(g), { phase, coat: "brown", light, seed }); g.restore();
+  p.band([[210, 806], [384, 806]], "#7a4b2a", 16, 4);
+  for (const cx of [212, 380]) {
+    p.ell(cx, 806, 92, 92, "#b5814a", 12);
+    for (let k = 0; k < 8; k++) {
+      const a = (k * Math.PI) / 4;
+      p.stroke([[cx, 806], [cx + 84 * Math.cos(a), 806 + 84 * Math.sin(a)]], 9, "#7a4b2a");
+    }
+    p.ell(cx, 806, 18, 18, "#5d3c22", 7);
+  }
+  p.poly([[112, 584], [360, 584], [336, 758], [144, 758]], "#a8743f", 12);
+  p.band([[116, 584], [356, 584]], "#d8b35c", 14, 4);
+  if (rider) {
+    g.save(); g.translate(74, 262); g.scale(0.48, 0.48);
+    bodySide(new Pen(g), rider, { expr: "stern", mode: "stand", light, seed, blink: 0 });
+    g.restore();
+  }
+};
+
+/** flat banner with a cloth edge rippling in the wind; used on the muster lines */
+export const fxBanner = (p: Pen, t: number, col = "#b4362e") => {
+  p.band([[150, 40], [150, 482]], "#8a5a34", 14, 3);
+  const top: P2[] = [], bot: P2[] = [];
+  for (let i = 0; i <= 8; i++) {
+    const x = 158 + i * 38;
+    top.push([x, 64 + 15 * Math.sin(t * 7 + i * 0.8)]);
+    bot.push([x, 182 + 15 * Math.sin(t * 7 + i * 0.8 + 0.5)]);
+  }
+  p.poly([...top, ...bot.reverse()], col, 7);
+  p.ell(150, 44, 18, 18, "#d8b35c", 4);
+};

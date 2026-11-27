@@ -4,7 +4,7 @@
 // asks the pool for a drawing (key + draw call); canvases are shared between soldiers in matching outfits.
 import * as THREE from "three";
 import {
-  Pen, bodyFront, bodySide, soldier, townsfolk, OFFICER, fxBurst, fxStars, fxShadow, fxContact,
+  Pen, bodyFront, bodySide, soldier, townsfolk, OFFICER, horse, chariot, fxBurst, fxStars, fxPuff, fxBanner, fxShadow, fxContact,
   Outfit, Expr, FrontOpts, SideOpts,
 } from "./toon";
 import { FPS, D0, FILES, ROW_GAP, SHOTS, marchPhase, smooth, clamp01 } from "./story";
@@ -55,7 +55,8 @@ export class Pool {
 const blank = (() => { const c = document.createElement("canvas"); c.width = c.height = 2; return new THREE.CanvasTexture(c); })();
 export const SU = 0.00216; // metres per design unit: 1000 units = 2.16 m
 export const SU_SWING = 2.3 / 1830; // kept for API compatibility with story/world; no swing on this field
-const BODY = (() => { const g = new THREE.PlaneGeometry(600 * SU, 1000 * SU); g.translate(0, (975 - 500) * SU, 0); return g; })();
+export const BODY = (() => { const g = new THREE.PlaneGeometry(600 * SU, 1000 * SU); g.translate(0, (975 - 500) * SU, 0); return g; })();
+export const HORSE = (() => { const g = new THREE.PlaneGeometry(1000 * SU, 1000 * SU); g.translate(0, (975 - 500) * SU, 0); return g; })();
 const CARD = new THREE.PlaneGeometry(1, 1);
 const ROOTS = new Set<THREE.Object3D>();
 
@@ -101,7 +102,7 @@ export class Fx {
 // ---------------- placements ----------------
 export type Place = {
   key: string; draw: (p: Pen) => void; x: number; y: number; z: number;
-  scale?: number; mirror?: boolean; yaw?: number; geo?: "body" | "swing"; roll?: number; size?: [number, number, number];
+  scale?: number; mirror?: boolean; yaw?: number; geo?: "body" | "swing" | "horse"; roll?: number; size?: [number, number, number];
 };
 export type FxPlace = { key: string; cw: number; ch: number; draw: (p: Pen) => void; x: number; y: number; z: number; w: number; h: number; flat?: boolean; rot?: number; soft?: boolean };
 export type CamInfo = { pos: THREE.Vector3; right: THREE.Vector3; sun?: THREE.Vector3 };
@@ -214,6 +215,49 @@ const addPerson = (out: Stage, cam: CamInfo, who: Who, x: number, y: number, z: 
   if (shadow) blob(out, x, y, z, scale);
 };
 
+/** one shared canvas per coat + rider + gallop phase; distant mounts reuse that texture */
+const mountPlace = (cam: CamInfo, x: number, z: number, coat: "brown" | "white", phase: number,
+  rider: Outfit | null, okey: string, scale = 1, expr: Expr = "stern", cart = false): Place & { tierKey: string } => {
+  const d = cam.pos.distanceTo(tmp.set(x, D0 + 1.2, z)) / scale, [w, h, k] = tier(d);
+  const view = viewOf(cam, x, z, 0, 1), mirror = view.side && view.mirror, light = light2D(cam, mirror);
+  const beat = Math.min(3, Math.floor((((phase % 1) + 1) % 1) * 4));
+  const key = `${cart ? "CH" : "H"}|${coat}|${rider ? okey : "none"}|${beat}|${light}|${mirror ? 1 : 0}`;
+  const seed = 4;
+  return {
+    key, x, y: D0, z, scale, mirror, geo: "horse", tierKey: `${w}`,
+    draw: (p) => cart ? chariot(p, { phase, light, seed, rider: rider ?? undefined })
+      : horse(p, { phase, coat, light, seed, rider, riderExpr: expr }),
+    size: [w, h, k],
+  };
+};
+const addMount = (out: Stage, cam: CamInfo, x: number, z: number, coat: "brown" | "white", phase: number,
+  rider: Outfit | null, okey: string, scale = 1, expr: Expr = "stern", cart = false) => {
+  out.places.push(mountPlace(cam, x, z, coat, phase, rider, okey, scale, expr, cart));
+  blob(out, x, D0, z, scale * (cart ? 1.6 : 1.2));
+  {
+    const u = q((phase * 2 + 0.25) % 1, 24);
+    out.fx.push({ key: `dust${u}`, cw: 300, ch: 300, draw: (p) => fxPuff(p, u), x, y: D0 + 0.1, z: z - 0.8,
+      w: 1.2 * scale, h: 0.6 * scale, flat: true, soft: true });
+  }
+};
+/** dust puffs at the marching feet — shots 7, 9, 10 and 11 */
+const footDust = (out: Stage, id: number, t: number, x: number, z: number, i: number) => {
+  if (id !== 7 && id !== 9 && id !== 10 && id !== 11) return;
+  const u = q((t * 3.4 + hh(i, 21)) % 1, 24);
+  out.fx.push({ key: `dust${u}`, cw: 300, ch: 300, draw: (p) => fxPuff(p, u), x, y: D0 + 0.08, z,
+    w: 0.85, h: 0.45, flat: true, soft: true });
+};
+/** banners rippling above the ranks; same canvas pattern for both colours */
+const rankBanners = (out: Stage, id: number, t: number) => {
+  if (![2, 3, 4, 7, 9, 11].includes(id)) return;
+  const spots: [number, number, string][] = [[-3.4, 2.4, "#b4362e"], [5.4, 11.5, "#2f7a49"]];
+  spots.forEach(([x, z, col], i) => {
+    const u = q((t * 0.8 + i * 0.3) % 1, 24);
+    out.fx.push({ key: `banner|${col}|${u}`, cw: 400, ch: 500, draw: (p) => fxBanner(p, u, col),
+      x, y: D0, z, w: 1.15, h: 1.45 });
+  });
+};
+
 const exprMarch = (id: number, t: number, i: number): { expr: Expr; look: number } => {
   const lau = i % 3 === 0, whi = i % 5 === 1, L = LEAD;
   switch (id) {
@@ -258,6 +302,11 @@ const armies = (id: number, t: number, cam: CamInfo, out: Stage, mCount: number,
     const so: SideOpts = { phase: rout || far ? 0 : ph, expr: expr.expr, mode: "march", stride: far ? 1 : viewOf(cam, x, z, 0, 1).fs };
     addPerson(out, cam, { i: far ? 300 + v : i + 40, o: PERSIAN[v], okey: `p${v}` }, x, D0, z, fo, so, undefined, far ? 1 - Math.min(0.3, row * 0.02) : 1);
   }
+  if ([7, 9, 10, 11].includes(id)) for (let i = 0; i < Math.min(10, Math.ceil((mCount + pCount) / 12)); i++) {
+    const z = 3 + (i % 4) * ROW_GAP * 2;
+    footDust(out, id, t, i % 2 ? 4.6 : -3.8, z, i + id * 10);
+  }
+  rankBanners(out, id, t);
   if (id === 8 && gap > 0.2) {
     out.fx.push({ key: `burst${q(gap, 30)}`, cw: 500, ch: 500, draw: (p) => fxBurst(p, q(gap, 30)), x: 4, y: D0 + 1.2, z: 14, w: 1.1, h: 1.1 });
   }
@@ -291,13 +340,10 @@ const leaders = (id: number, t: number, cam: CamInfo, out: Stage) => {
       addPerson(out, cam, ALEX, 0.4, D0, -1.0, { mode: "stand", expr: "stern", look: 0, blink: lidAt(t, 99) }, {}, { side: false, mirror: false });
       break;
     case 10:
-      // Darius turns and flees off the right edge of the cart shot; two Persian guards follow, all on foot.
-      addPerson(out, cam, DAR, -2.5 + 11 * u, D0, 4 + 3 * u, { mode: "stroll", phase: q(u * 3, 120), expr: "shock", look: 1, blink: lidAt(t, 98) },
-        { mode: "march", phase: q(u * 3, 120), expr: "shock" }, { side: true, mirror: false });
-      for (let i = 0; i < 2; i++) addPerson(out, cam, { i: 80 + i, o: PERSIAN[i + 2], okey: `p${i + 2}` },
-        -4 - i * 1.4 + 10 * u, D0, 6 + i * 1.3 + 2 * u,
-        { mode: "stroll", phase: q(u * 3 + i * 0.2, 120), expr: "nervous", blink: lidAt(t, 80 + i) },
-        { mode: "march", phase: q(u * 3, 120), expr: "nervous" });
+      // Darius leaves the field in a simple wooden war-cart; two Persian guards ride beside him.
+      addMount(out, cam, -2.5 + 11 * u, 4 + 3 * u, "brown", q(u * 3, 30), DAR.o, DAR.okey, 1, "shock", true);
+      for (let i = 0; i < 2; i++) addMount(out, cam, -5 - i * 1.8 + 10 * u, 6.5 + i * 1.4 + 2 * u,
+        i % 2 ? "white" : "brown", q(u * 3 + i * 0.2, 30), PERSIAN[i + 2], `p${i + 2}`, 0.9, "nervous");
       break;
     case 12:
       addPerson(out, cam, ALEX, 0.3, D0, -1.0, { mode: "stand", expr: "neutral", look: 0, blink: lidAt(t, 99) }, {}, { side: false, mirror: false });
@@ -321,18 +367,24 @@ const leaders = (id: number, t: number, cam: CamInfo, out: Stage) => {
   }
 };
 
-/** Alexander leading the guard through the gap: the king, four red guards and two dislodged Persians. No horses. */
+/** shot 9: Alexander and four guards gallop through the gap on 2D horses toward Darius's cart. */
 const charge = (cam: CamInfo, t: number, out: Stage) => {
   const a = SHOTS[8].a / FPS, span = (SHOTS[8].b - SHOTS[8].a) / FPS, u = clamp01((t - a) / span);
-  addPerson(out, cam, ALEX, 0.2, D0, -1.5 + 7 * u, { mode: "stroll", phase: q(u * 4, 120), expr: "stern", look: 0, blink: lidAt(t, 99) },
-    { mode: "march", phase: q(u * 4, 120), expr: "stern" });
-  for (let i = 0; i < 4; i++) addPerson(out, cam, { i: 20 + i, o: MACEDONIAN[i], okey: `m${i}` },
-    FILES[i] - 0.2, D0, -3 + 6 * u + (i >> 1) * 1.3,
-    { mode: "stroll", phase: q(u * 4 + i * 0.12, 120), expr: "grin", blink: lidAt(t, 20 + i) },
-    { mode: "march", phase: q(u * 4, 120), expr: "grin" });
+  addMount(out, cam, 0.2, -1.5 + 7 * u, "white", q(u * 4, 30), ALEX.o, ALEX.okey, 1, "stern");
+  for (let i = 0; i < 4; i++) addMount(out, cam, FILES[i] - 0.2, -3 + 6 * u + (i >> 1) * 1.3,
+    i % 2 ? "brown" : "white", q(u * 4 + i * 0.12, 30), MACEDONIAN[i], `m${i}`, 0.92, "grin");
+  // Darius's cart waits beyond the breach: the gap the charge is aiming for.
+  addMount(out, cam, 4.2, 26, "brown", q(u * 2, 30), DAR.o, DAR.okey, 0.6, "stern", true);
   for (let i = 0; i < 2; i++) addPerson(out, cam, { i: 30 + i, o: PERSIAN[i + 1], okey: `p${i + 1}` },
     3.2 + i * 1.6, D0, 6 + i * 1.4 + 2 * u, { mode: "stroll", phase: q(u * 2, 120), expr: "shock", blink: lidAt(t, 30 + i) },
     { mode: "march", phase: q(u * 2, 120), expr: "shock" });
+};
+
+/** shot 11: part of the Persian rout breaks into a gallop. */
+const routMounts = (cam: CamInfo, t: number, out: Stage) => {
+  const a = SHOTS[10].a / FPS, span = (SHOTS[10].b - SHOTS[10].a) / FPS, u = clamp01((t - a) / span);
+  for (let i = 0; i < 8; i++) addMount(out, cam, -9 + i * 2.6 + 16 * u, 16 + (i % 3) * 2.2 + 4 * u,
+    i % 2 ? "brown" : "white", q(u * 3 + i * 0.15, 30), PERSIAN[i % 4], `p${i % 4}`, 0.88, "shock");
 };
 
 /** everything with a face in shot `id` at time t */
@@ -352,7 +404,7 @@ export const stage = (id: number, t: number, _b: unknown, cam: CamInfo): Stage =
     case 7: armies(id, t, cam, out, 56, 56); break;
     case 8: armies(id, t, cam, out, 0, 8); break;
     case 9: armies(id, t, cam, out, 0, 4); charge(cam, t, out); break;
-    case 11: armies(id, t, cam, out, 40, 48);
+    case 11: armies(id, t, cam, out, 40, 48); routMounts(cam, t, out);
       addPerson(out, cam, ALEX, 8, D0, 14, { mode: "stand", expr: "stern" }, {}, { side: false, mirror: false }, 0.75);
       break;
   }

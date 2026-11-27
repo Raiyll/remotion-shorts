@@ -9,7 +9,7 @@ import { ctex, grassHD, cloudHD } from "./paint";
 import { LIGHTS, LOOK, LightPreset } from "./lights";
 import { TONE, CHAR, untone } from "./shade";
 import { NOINK } from "./ink";
-import { Pool, Actor, Fx, stage } from "./cast";
+import { Pool, Actor, Fx, stage, BODY, HORSE } from "./cast";
 import { FPS, D0, SHOTS, camAt, FOREGROUND, ShotDef } from "./story";
 
 // ---------------- assets ----------------
@@ -154,7 +154,7 @@ export class World {
     return v;
   }
 
-  private actor(i: number) { while (this.actors.length <= i) this.actors.push(new Actor(this.root)); return this.actors[i]; }
+  private actor(i: number, geo: THREE.BufferGeometry = BODY) { while (this.actors.length <= i) this.actors.push(new Actor(this.root, geo)); const a = this.actors[i]; if (a.mesh.geometry !== geo) a.mesh.geometry = geo; return a; }
   private fx(i: number) { while (this.fxs.length <= i) this.fxs.push(new Fx(this.root)); return this.fxs[i]; }
 
   update(id: number, f: number, cam: THREE.PerspectiveCamera, scene: THREE.Scene) {
@@ -167,8 +167,11 @@ export class World {
     cam.layers.enable(NOINK); // sky, clouds and sun sprites live on the no-ink layer but are still rendered
     // ---- light rig: camera-relative sun frozen per shot, two-tone uniforms, shadow fit ----
     const K = LOOK[s.light], sunDir = this.shotSun(id, s, L);
-    this.hemi.color.set(L.sky); this.hemi.groundColor.set(L.ground); this.hemi.intensity = L.hemiI;
-    this.sun.color.set(L.sunCol); this.sun.intensity = L.sunI;
+    const overcast = id >= 8 && id <= 11;
+    this.hemi.intensity = L.hemiI * (overcast ? 0.78 : 1);
+    this.sun.intensity = L.sunI * (overcast ? 0.6 : 1);
+    this.hemi.color.set(L.sky); this.hemi.groundColor.set(L.ground);
+    this.sun.color.set(L.sunCol);
     let Rr = THREE.MathUtils.clamp(dist * 1.15 + 7, 12, 95);
     if (s.light === "golden") Rr = Math.max(Rr, 30);
     this.sun.position.copy(focus).addScaledVector(sunDir, 220); this.sun.target.position.copy(focus);
@@ -183,6 +186,7 @@ export class World {
     // ---- sky, fog, sun disc + halo, clouds ----
     const su = this.skyMat.uniforms;
     K.sky.c.forEach((h, i) => untone(h, su["c" + i].value));
+    if (overcast) for (let i = 0; i < 5; i++) su["c" + i].value.multiplyScalar(0.72);
     const e = K.sky.e.map((deg) => THREE.MathUtils.degToRad(deg));
     su.e.value.set(e[1], e[2], e[3], e[4]);
     this.sky.position.copy(cam.position);
@@ -200,6 +204,7 @@ export class World {
       const m = this.clouds[i], mat = m.material as THREE.MeshBasicMaterial;
       m.lookAt(cam.position.x, m.position.y, cam.position.z);
       mat.map = this.cloudMaps[s.light][i % 4];
+      mat.color.setScalar(overcast ? 0.68 : 1.1);
     }
     // ---- foreground framing objects: inside their frames AND their own shot (a crossfade layer never shows them) ----
     for (const g of this.fgs) g.o.visible = f >= g.a && f < g.b && g.a < s.b && g.b > s.a;
@@ -213,7 +218,7 @@ export class World {
     for (const p of st.places) {
       const sc2 = p.scale ?? 1;
       if (!this.frustum.intersectsSphere(this.sph.set(this.v.set(p.x, p.y + 1.1 * sc2, p.z), 3.5))) continue;
-      const a = this.actor(ai++);
+      const a = this.actor(ai++, p.geo === "horse" ? HORSE : BODY);
       const [w, h, k] = p.size ?? [300, 500, 0.5];
       a.r = this.pool.req(p.key, w, h, k, p.draw);
       a.mesh.visible = true;
