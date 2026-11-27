@@ -9,14 +9,22 @@
   },
   "private": true,
   "dependencies": {
+    "@react-three/fiber": "^9.8.2",
+    "@react-three/postprocessing": "^3.2.2",
+    "@remotion/bundler": "^4.0.546",
     "@remotion/cli": "4.0.546",
+    "@remotion/renderer": "^4.0.546",
+    "@remotion/three": "4.0.546",
+    "postprocessing": "^6.39.6",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "remotion": "4.0.546"
+    "remotion": "4.0.546",
+    "three": "^0.175.0"
   },
   "devDependencies": {
     "@remotion/eslint-config-flat": "4.0.546",
     "@types/react": "19.3.0",
+    "@types/three": "^0.175.0",
     "@types/web": "0.0.166",
     "eslint": "10.15.0",
     "prettier": "3.8.1",
