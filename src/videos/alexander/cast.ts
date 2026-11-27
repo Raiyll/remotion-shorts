@@ -7,7 +7,7 @@ import {
   Pen, bodyFront, bodySide, soldier, townsfolk, OFFICER, fxBurst, fxStars, fxShadow, fxContact,
   Outfit, Expr, FrontOpts, SideOpts,
 } from "./toon";
-import { FPS, D0, FILES, ROW_GAP, SHOTS, V3, marchPhase, smooth, clamp01, BridgeState } from "./story";
+import { FPS, D0, FILES, ROW_GAP, SHOTS, marchPhase, smooth, clamp01 } from "./story";
 import { NOINK } from "./ink";
 import { cardShade, blobMaterial, CARD_K } from "./cardshade";
 
@@ -114,10 +114,10 @@ const tier = (d: number): [number, number, number] =>
   d < 3.2 ? [1800, 3000, 3.0] : d < 6.5 ? [1080, 1800, 1.8] : d < 16 ? [480, 800, 0.8] : [240, 400, 0.4];
 
 // ---- existing toon patterns, recoloured only through Outfit overrides (no new models) ----
-const ALEXANDER: Outfit = { ...OFFICER, jacket: "#b4362e", sash: "#e8c45a", buttons: "#f0d271" };
-const DARIUS: Outfit = { ...OFFICER, jacket: "#2f7a49", sash: "#d8b35c", buttons: "#e8d58a" };
-const MACEDONIAN = [0, 1, 2, 3].map((v) => soldier(v, { jacket: "#a9352c", sash: "#dcbb62" }));
-const PERSIAN = [0, 1, 2, 3].map((v) => soldier(v, { jacket: "#2f7a49", sash: "#cfa956" }));
+const ALEXANDER: Outfit = { ...OFFICER, jacket: "#b4362e", sash: "#e8c45a", buttons: "#f0d271", cape: "#b4362e" };
+const DARIUS: Outfit = { ...OFFICER, hat: "crown", jacket: "#205a3b", dress: "#205a3b", sash: "#d8b35c", buttons: "#e8d58a" };
+const MACEDONIAN = [0, 1, 2, 3].map((v) => soldier(v, { jacket: "#a9352c", sash: "#dcbb62", hat: "helm", weapon: "sarissa" }));
+const PERSIAN = [0, 1, 2, 3].map((v) => soldier(v, { jacket: "#2f7a49", sash: "#cfa956", hat: "turban", weapon: "shield" }));
 const FOLK = [0, 1, 2, 3, 4, 5].map((v) => townsfolk(v));
 const ALEX: Who = { i: 99, o: ALEXANDER, okey: "alex_red" };
 const DAR: Who = { i: 98, o: DARIUS, okey: "darius_green" };
@@ -157,7 +157,7 @@ const viewOf = (cam: CamInfo, x: number, z: number, dx: number, dz: number) => {
 const LEAD = 2 / FPS;
 const LID = [0.5, 1, 1, 0.5];
 /** expression-change blinks, timed to the spoken beats of shots 4-7 */
-const SWAPS: Record<number, number[]> = { 4: [16.17, 17.3], 5: [19.48, 20.6], 6: [21.9, 23.7], 7: [29.4, 30.6] };
+const SWAPS: Record<number, number[]> = { 4: [18.14, 19.35], 5: [21.58, 22.71], 6: [24.04, 25.86], 7: [33.06, 34.54] };
 const lidAt = (t: number, i: number, swaps: number[] = []) => {
   const f = Math.round(t * FPS);
   for (const ts of swaps) { const k = f - Math.round((ts - LEAD) * FPS) + 1; if (k >= 0 && k < 4) return LID[k]; }
@@ -219,9 +219,9 @@ const exprMarch = (id: number, t: number, i: number): { expr: Expr; look: number
   switch (id) {
     case 2: return { expr: i % 4 === 3 ? "smile_closed" : "stern", look: 0 };
     case 3: return { expr: i % 2 ? "grin" : "stern", look: 0 };
-    case 4: return t < 16.17 - L ? { expr: i % 2 ? "neutral" : "stern", look: 0 } : t < 17.3 - L ? { expr: lau ? "shock" : "nervous", look: 0 } : { expr: "neutral", look: 0 };
-    case 7: return t < 29.4 - L ? { expr: lau ? "grin" : "stern", look: 0 } : t < 30.6 - L ? { expr: i % 2 ? "nervous" : "grin", look: -1 } : { expr: "nervous", look: 0 };
-    case 8: return { expr: t < 30.7 ? "nervous" : "shock", look: t < 31.3 ? -1 : 0 };
+    case 4: return t < 18.14 - L ? { expr: i % 2 ? "neutral" : "stern", look: 0 } : t < 19.35 - L ? { expr: lau ? "shock" : "nervous", look: 0 } : { expr: "neutral", look: 0 };
+    case 7: return t < 33.06 - L ? { expr: lau ? "grin" : "stern", look: 0 } : t < 34.54 - L ? { expr: i % 2 ? "nervous" : "grin", look: -1 } : { expr: "nervous", look: 0 };
+    case 8: return { expr: t < 34.66 ? "nervous" : "shock", look: t < 35.31 ? -1 : 0 };
     case 9: return { expr: i % 3 ? "stern" : "grin", look: 0 };
     case 11: return { expr: whi ? "dazed" : i % 4 === 1 ? "shock" : "nervous", look: -1 };
     default: return { expr: "stern", look: 0 };
@@ -233,16 +233,18 @@ const exprMarch = (id: number, t: number, i: number): { expr: Expr; look: number
 const armies = (id: number, t: number, cam: CamInfo, out: Stage, mCount: number, pCount: number) => {
   const ph = marchPhase(t), a = SHOTS[id - 1].a / FPS, span = (SHOTS[id - 1].b - SHOTS[id - 1].a) / FPS;
   const u = clamp01((t - a) / span), slide = id === 7 ? smooth(u) * 2.8 : 0;
-  const gap = id === 8 ? smooth((t - 30.7) / 1.6) : 0, rout = id === 11;
+  const gap = id === 8 ? smooth((t - 34.66) / 1.6) : 0, rout = id === 11;
   for (let i = 0; i < mCount; i++) {
     const row = i >> 2, col = i & 3, v = vOf(i);
     let x = FILES[col] - 4 + slide + (hh(i) - 0.5) * 0.3;
     let z = 3 + row * ROW_GAP + (hh(i, 2) - 0.5) * 0.25;
     if (rout) { x += (hh(i, 3) - 0.5) * 14 * u; z += (hh(i, 4) - 0.5) * 10 * u; }
-    const expr = exprMarch(id, t, i);
-    const fo: FrontOpts = { phase: rout ? 0 : ph, expr: expr.expr, mode: rout ? "stroll" : "march", look: expr.look, blink: lidAt(t, i, SWAPS[id]) };
-    const so: SideOpts = { phase: rout ? 0 : ph, expr: expr.expr, mode: "march", stride: viewOf(cam, x, z, 0, 1).fs };
-    addPerson(out, cam, { i, o: MACEDONIAN[v], okey: `m${v}` }, x, D0, z, fo, so);
+    // distant ranks reuse a single cached drawing per outfit (instancing by texture reuse)
+    const far = row >= 3, expr = far ? { expr: "stern" as Expr, look: 0 } : exprMarch(id, t, i);
+    const fo: FrontOpts = { phase: rout || far ? 0 : ph, expr: expr.expr, mode: rout ? "stroll" : "march", look: expr.look,
+      blink: far ? 0 : lidAt(t, i, SWAPS[id]) };
+    const so: SideOpts = { phase: rout || far ? 0 : ph, expr: expr.expr, mode: "march", stride: far ? 1 : viewOf(cam, x, z, 0, 1).fs };
+    addPerson(out, cam, { i: far ? 200 + v : i, o: MACEDONIAN[v], okey: `m${v}` }, x, D0, z, fo, so, undefined, far ? 1 - Math.min(0.3, row * 0.02) : 1);
   }
   for (let i = 0; i < pCount; i++) {
     const row = i >> 2, col = i & 3, v = vOf(i + 3);
@@ -250,10 +252,11 @@ const armies = (id: number, t: number, cam: CamInfo, out: Stage, mCount: number,
     let z = 12 + row * ROW_GAP * 1.25 + (hh(i, 6) - 0.5) * 0.3;
     if (gap > 0 && row < 3 && col === 1) x += gap * 3.4; // the line stretches open
     if (rout) { x += (hh(i, 7) - 0.5) * 18 * u; z += (hh(i, 8) - 0.5) * 12 * u; }
-    const expr = exprMarch(id, t, i + 40);
-    const fo: FrontOpts = { phase: rout ? 0 : ph, expr: expr.expr, mode: rout ? "stroll" : "march", look: expr.look, blink: lidAt(t, i + 40) };
-    const so: SideOpts = { phase: rout ? 0 : ph, expr: expr.expr, mode: "march", stride: viewOf(cam, x, z, 0, 1).fs };
-    addPerson(out, cam, { i: i + 40, o: PERSIAN[v], okey: `p${v}` }, x, D0, z, fo, so);
+    const far = row >= 3, expr = far ? { expr: "stern" as Expr, look: 0 } : exprMarch(id, t, i + 40);
+    const fo: FrontOpts = { phase: rout || far ? 0 : ph, expr: expr.expr, mode: rout ? "stroll" : "march", look: expr.look,
+      blink: far ? 0 : lidAt(t, i + 40) };
+    const so: SideOpts = { phase: rout || far ? 0 : ph, expr: expr.expr, mode: "march", stride: far ? 1 : viewOf(cam, x, z, 0, 1).fs };
+    addPerson(out, cam, { i: far ? 300 + v : i + 40, o: PERSIAN[v], okey: `p${v}` }, x, D0, z, fo, so, undefined, far ? 1 - Math.min(0.3, row * 0.02) : 1);
   }
   if (id === 8 && gap > 0.2) {
     out.fx.push({ key: `burst${q(gap, 30)}`, cw: 500, ch: 500, draw: (p) => fxBurst(p, q(gap, 30)), x: 4, y: D0 + 1.2, z: 14, w: 1.1, h: 1.1 });
@@ -333,31 +336,28 @@ const charge = (cam: CamInfo, t: number, out: Stage) => {
 };
 
 /** everything with a face in shot `id` at time t */
-export const stage = (id: number, t: number, b: BridgeState, cam: CamInfo): Stage => {
+export const stage = (id: number, t: number, _b: unknown, cam: CamInfo): Stage => {
   const out: Stage = { places: [], fx: [] };
   LNAME = SHOTS[id - 1].light;
   findSun(cam, SUN);
   switch (id) {
     case 1: break;                                  // landscape, no characters
-    case 2: armies(id, t, cam, out, 24, 24); break; // two distant army blocks
-    case 3: armies(id, t, cam, out, 28, 12); leaders(3, t, cam, out); break;
-    case 4: armies(id, t, cam, out, 0, 56);
+    case 2: armies(id, t, cam, out, 48, 48); break; // two distant army blocks
+    case 3: armies(id, t, cam, out, 48, 40); leaders(3, t, cam, out); break;
+    case 4: armies(id, t, cam, out, 24, 60);
       addPerson(out, cam, DAR, 0, D0, 46, { mode: "stand", expr: "stern", blink: lidAt(t, 98) }, {}, { side: false, mirror: false });
       break;                                        // Darius behind the Persian ranks
     case 5: workers(cam, t, out); break;
     case 6: case 10: case 12: case 13: case 14: case 15: leaders(id, t, cam, out); break;
-    case 7: armies(id, t, cam, out, 32, 32); break;
+    case 7: armies(id, t, cam, out, 56, 56); break;
     case 8: armies(id, t, cam, out, 0, 8); break;
     case 9: armies(id, t, cam, out, 0, 4); charge(cam, t, out); break;
-    case 11: armies(id, t, cam, out, 20, 16);
+    case 11: armies(id, t, cam, out, 40, 48);
       addPerson(out, cam, ALEX, 8, D0, 14, { mode: "stand", expr: "stern" }, {}, { side: false, mirror: false }, 0.75);
       break;
   }
-  void b; // BridgeState kept in the signature for world.ts compatibility; no bridge physics here
   return out;
 };
 
 // API kept so story/world and any external callers still resolve these names.
-export const HITS: number[] = [];
-export const SIGN_AT: V3 = [2.25, D0, -30.9];
 export { FPS };

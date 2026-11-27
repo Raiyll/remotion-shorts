@@ -1,4 +1,4 @@
-// Our own flat 2D cartoon cast (riflemen, officer, townsfolk, kid, parent) + 2D effects, drawn on a canvas.
+// Our own flat 2D cartoon cast (Macedonian spearmen, Persian shieldmen, kings, workers) + 2D effects, drawn on a canvas.
 // Construction v2 (characters.md, our own cast): superellipse heads (pointed crown 1.75 / full jaw 2.3, chin taper,
 // seeded side bulge + tilt), bean torsos, single-stroke limbs with ink-dot hands, a thick-thin plum outline weighted
 // away from the light, soft painted crescents, deadpan lidded eyes, no blush, no catchlights.
@@ -15,7 +15,8 @@ const SH_FELT: C3 = [0.62, 0.62, 0.7];
 
 export type Build = "adult" | "stout" | "kid";
 export type Outfit = {
-  jacket: string; pants: string; boots: string; hat?: string | null; belt?: string | null; buttons?: string; rifle?: boolean;
+  jacket: string; pants: string; boots: string; hat?: string | null; belt?: string | null; buttons?: string;
+  weapon?: "sarissa" | "spear" | "shield" | null; cape?: string;
   sash?: string; sword?: boolean; moustache?: string; skin?: string; head?: number; cap?: string; hair?: string; dress?: string;
   build?: Build;
 };
@@ -50,14 +51,15 @@ const curve = (a: P2, k: P2, b: P2, n = 10): P2[] => {
   return out;
 };
 
-export const RIFLEMAN: Outfit = { jacket: "#357650", pants: "#3d4440", boots: INK, hat: "shako", belt: "#f1efe6", buttons: "#d9dde0", rifle: true };
-export const OFFICER: Outfit = { ...RIFLEMAN, hat: "shako_tall", buttons: "#e8c45a", sash: "#c0353a", sword: true, moustache: "#4a3020", rifle: false, belt: null, build: "stout" };
+export const SPEARMAN: Outfit = { jacket: "#b44a35", pants: "#5a4634", boots: INK, hat: "helm", belt: "#d8b26a", buttons: "#d9dde0", weapon: "sarissa" };
+/** Existing officer pattern reused for both kings; colour is supplied by the caller in cast.ts. */
+export const OFFICER: Outfit = { ...SPEARMAN, hat: "helm_gold", buttons: "#e8c45a", sash: "#c0353a", sword: true, moustache: "#4a3020", weapon: null, belt: null, build: "stout" };
 export const KID: Outfit = { jacket: "#f08a2c", pants: "#3b5b9a", boots: "#f4f1ea", hat: "cap", cap: "#e2453c", build: "kid" };
 export const PARENT: Outfit = { jacket: "#7b5ac9", pants: "#3b3f52", boots: "#5a3b2a", hat: "hair", hair: "#5a3b2a" };
 export const SKINS = [SKIN, "#f5c9a0", "#ecd0b6", "#c99067"];
 
 export const soldier = (v = 0, extra: Partial<Outfit> = {}): Outfit => {
-  const o: Outfit = { ...RIFLEMAN, skin: SKINS[v % 4] };
+  const o: Outfit = { ...SPEARMAN, skin: SKINS[v % 4] };
   if (v % 4 === 1) o.moustache = "#4a3426";
   if (v % 4 === 3) o.moustache = "#2a201a";
   return { ...o, ...extra };
@@ -66,7 +68,7 @@ export const soldier = (v = 0, extra: Partial<Outfit> = {}): Outfit => {
 export const townsfolk = (v = 0): Outfit => {
   const coats = ["#3f6fb5", "#8c3b4a", "#5d7a3a", "#b5653f", "#2f5f6a", "#7b5ac9"];
   const o: Outfit = { jacket: coats[v % 6], pants: "#3b3f52", boots: "#4a3426", skin: SKINS[v % 4] };
-  return v % 2 ? { ...o, hat: "bonnet", dress: ["#d9a441", "#c25a7a", "#5a8fc2"][v % 3] } : { ...o, hat: "tophat" };
+  return v % 2 ? { ...o, hat: "cap", cap: ["#d9a441", "#c25a7a", "#5a8fc2"][v % 3], dress: ["#d9a441", "#c25a7a", "#5a8fc2"][v % 3] } : { ...o, hat: "cap", cap: "#d8c39a" };
 };
 
 export class Pen {
@@ -159,7 +161,7 @@ export class Pen {
     g.beginPath(); trace(out); trace(inn.reverse());
     g.fillStyle = col; g.fill("evenodd");
   }
-  /** flat strap with a thin ink rim (cross belts, sash, rifle, handles) */
+  /** flat strap with a thin ink rim (cross belts, sash, spear shafts, handles) */
   band(pts: P2[], fill: string, w: number, rim: number, cap: CanvasLineCap = "butt") {
     const g = this.g; g.lineCap = cap; g.lineJoin = "round";
     this.path(pts, false); g.strokeStyle = INK; g.lineWidth = w + 2 * rim; g.stroke();
@@ -174,13 +176,6 @@ const ellPts = (cx: number, cy: number, rx: number, ry: number, a0 = 0, a1 = 360
     const a = rad(a0 + ((a1 - a0) * i) / n), x = rx * Math.cos(a), y = ry * Math.sin(a);
     pts.push([cx + x * Math.cos(r) - y * Math.sin(r), cy + x * Math.sin(r) + y * Math.cos(r)]);
   }
-  return pts;
-};
-
-const rrect = (x0: number, y0: number, x1: number, y1: number, r: number, n = 8): P2[] => {
-  const pts: P2[] = [];
-  for (const [cx, cy, a] of [[x1 - r, y0 + r, -90], [x1 - r, y1 - r, 0], [x0 + r, y1 - r, 90], [x0 + r, y0 + r, 180]])
-    for (let i = 0; i <= n; i++) pts.push([cx + r * Math.cos(rad(a + (90 * i) / n)), cy + r * Math.sin(rad(a + (90 * i) / n))]);
   return pts;
 };
 
@@ -339,17 +334,9 @@ const faceSide = (p: Pen, hx: number, hy: number, W: number, expr: Expr, lid: nu
 };
 
 // ---------------- hats ----------------
-const BONNET = "#e9cf8f", BONNET_BRIM = "#d6b46a";
-/** parts of a hat that sit behind the head (bonnet) */
-const hatBehind = (p: Pen, o: Outfit, H: Blob, cx: number, hc: number, light: number, thick: number, ow: number, side: boolean) => {
-  if (o.hat !== "bonnet") return;
-  const bb = blobPts(cx - (side ? 12 : 0) * (H.a / 50), hc - 0.07 * 2 * H.b, { ...H, a: H.a * 1.17, b: H.b * 1.13, asym: 0, egg: 0.04, seed: H.seed + 3 });
-  p.shadedFill(bb, BONNET, mul(BONNET, SH_CLOTH), light, H.a * 1.17);
-  p.inkRing(bb, ow * 0.85, thick);
-};
-
 const hatOn = (p: Pen, o: Outfit, hp: P2[], H: Blob, cx: number, hc: number, light: number, seed: number, facing: number, side: boolean) => {
   const W = 2 * H.a, HH = 2 * H.b, u = W / 100, crown = hc - H.b, ow = 0.85 * 5 * u;
+  const thick = 5 * u;
   const a = H.rot + rad(4 * (rnd(seed, 20) - 0.5)); // tilt with the head, +-2 deg extra
   const R = (pts: P2[]) => rotPts(pts, a, cx, hc);
   const sag = (yb: number, wb: number): P2[] => {
@@ -357,26 +344,39 @@ const hatOn = (p: Pen, o: Outfit, hp: P2[], H: Blob, cx: number, hc: number, lig
     for (let i = 0; i <= 12; i++) { const t = i / 12; base.push([cx + wb * (2 * t - 1), yb + 3 * u * (1 - (2 * t - 1) ** 2)]); }
     return base;
   };
-  if (o.hat === "shako" || o.hat === "shako_tall") {
-    const tall = o.hat === "shako_tall", yb = crown + 0.25 * HH, ht = (tall ? 0.66 : 0.56) * HH, wb = 46 * u, wt = 52 * u;
-    const body = R([...sag(yb, wb).reverse(), [cx - wt, yb - ht], [cx + wt, yb - ht]]);
-    p.shadedFill(body, "#3a3d47", "#24262d", light, wt, 0.4);
-    if (tall) p.clip(body, () => p.band(R([[cx - wt - 5 * u, yb - ht + 0.07 * HH], [cx + wt + 5 * u, yb - ht + 0.07 * HH]]), "#e8c45a", 0.06 * HH, 1.5 * u));
-    p.poly(body, null, ow);
-    const deg = (a * 180) / Math.PI;
-    if (side) {
-      p.poly(R([[cx + 36 * u, yb - 1 * u], [cx + 60 * u, yb + 8 * u], [cx + 34 * u, yb + 6 * u]]), "#16171b", 2.5 * u);
-      const [tx, ty] = R([[cx + 24 * u, yb - ht - 6 * u]])[0];
-      p.ell(tx, ty, 7 * u, 7 * u, "#2b7a4b", 2.5 * u);
-    } else {
-      const [px, py] = R([[cx + 3 * u * facing, yb + 3 * u]])[0];
-      p.ell(px, py, 34 * u, 0.045 * HH, "#16171b", 2.5 * u, 0, 180, deg); // peak
-      const [bx, by] = R([[cx, yb - 0.45 * ht]])[0];
-      p.ell(bx, by, 7 * u, 6 * u, tall ? "#e8c45a" : "#c9ccd2", 2 * u, 0, 360, deg); // badge plate
-      p.arc(bx, by, 3.5 * u, 2.8 * u, 200, 500, 1.6 * u);
-      const [tx, ty] = R([[cx, yb - ht - 6 * u]])[0];
-      p.ell(tx, ty, 7 * u, 7 * u, "#2b7a4b", 2.5 * u); // green tuft
+  if (o.hat === "helm" || o.hat === "helm_gold") {
+    // simple bronze/gold dome with a red horsehair crest
+    const gold = o.hat === "helm_gold", metal = gold ? "#dfb348" : "#a07a44";
+    const yb = crown + 0.18 * HH, rx = 48 * u, ry = 0.44 * HH;
+    const dome = R(ellPts(cx, yb, rx, ry, 200, 340));
+    p.shadedFill(dome, metal, mul(metal, SH_FELT), light, rx, 0.35);
+    p.inkRing(dome, ow * 0.9, thick);
+    p.band(R(sag(yb, 50 * u)), gold ? "#c8932f" : "#6f522c", 0.055 * HH, 1.6 * u);
+    const crest = "#c0392b", deg = (a * 180) / Math.PI;
+    for (let i = -2; i <= 2; i++) {
+      const xx = cx + (side ? -i : i) * 13 * u + (side ? 8 * u : 0);
+      const [px, py] = R([[xx, yb - ry - 2 * u + Math.abs(i) * 4 * u]])[0];
+      p.ell(px, py - (side ? 6 : 11) * u, 7 * u, (side ? 10 : 14) * u, crest, 1.8 * u, 0, 360, deg);
     }
+    if (!side) { const [gx, gy] = R([[cx, yb - 0.12 * HH]])[0]; p.dot(gx, gy, 5 * u, gold ? "#fff0b0" : "#d8c9a0"); }
+  } else if (o.hat === "turban") {
+    // green wrapped cloth cap for the Persian ranks
+    const yb = crown + 0.16 * HH, col = "#3f8b57";
+    const wrap = R(ellPts(cx, yb, 50 * u, 0.33 * HH, 200, 340));
+    p.shadedFill(wrap, col, mul(col, SH_FELT), light, 50 * u, 0.3);
+    p.inkRing(wrap, ow * 0.85, thick);
+    for (let k = 0; k < 3; k++) p.band(R(sag(yb + 6 * u * k, (44 - 2 * k) * u)), shade(col, 0.78 + 0.07 * k), 8 * u, 1.4 * u);
+    const [kx, ky] = R([[cx + (side ? 42 : 46) * u, yb - 5 * u]])[0];
+    p.ell(kx, ky, 9 * u, 7 * u, shade(col, 0.72), 1.8 * u);
+  } else if (o.hat === "crown") {
+    // low gold crown with three points and jewels for Darius
+    const yb = crown + 0.12 * HH, gold = "#e6bb52";
+    const pts = R([[cx - 44 * u, yb + 6 * u], [cx - 44 * u, yb - 12 * u], [cx - 24 * u, yb - 2 * u],
+      [cx - 10 * u, yb - 30 * u], [cx + 4 * u, yb - 4 * u], [cx + 18 * u, yb - 28 * u],
+      [cx + 30 * u, yb - 2 * u], [cx + 44 * u, yb - 14 * u], [cx + 44 * u, yb + 6 * u]]);
+    p.shadedFill(pts, gold, mul(gold, SH_FELT), light, 44 * u, 0.3);
+    p.poly(pts, null, ow * 0.9);
+    for (const dx of [-24, 4, 30]) { const [jx, jy] = R([[cx + dx * u, yb - 10 * u]])[0]; p.ell(jx, jy, 4.5 * u, 4.5 * u, dx === 4 ? "#b4362e" : "#2f6fa8", 1.2 * u); }
   } else if (o.hat === "cap" || o.hat === "hair") {
     const cut = crown + (o.hat === "cap" ? 0.3 : 0.42) * HH;
     const keep = (x: number, y: number) => y < cut || (side && o.hat === "hair" && x < cx - 6 * u && y < hc + 0.42 * H.b);
@@ -404,27 +404,13 @@ const hatOn = (p: Pen, o: Outfit, hp: P2[], H: Blob, cx: number, hc: number, lig
         p.ell(px, py, 32 * u, 0.06 * HH, shade(col, 0.8), ow, 0, 180, deg);
       }
     }
-  } else if (o.hat === "tophat") {
-    const yb = crown + 0.22 * HH, ht = 0.8 * HH, wb = 0.31 * W, wt = 0.33 * W, col = "#2e2a36";
-    const body = R([...sag(yb, wb).reverse(), [cx - wt, yb - ht], [cx + wt, yb - ht]]);
-    p.shadedFill(body, col, mul(col, SH_FELT), light, wt, 0.4);
-    p.clip(body, () => p.band(R([[cx - wt - 4 * u, yb - 0.13 * HH], [cx + wt + 4 * u, yb - 0.13 * HH]]), shade(o.jacket, 0.9), 0.14 * HH, 0.8 * u));
-    p.poly(body, null, ow);
-    const [bx, by] = R([[cx, yb + 1 * u]])[0];
-    p.ell(bx, by, 0.45 * W, 0.05 * HH, "#1d1b22", ow, 0, 360, (a * 180) / Math.PI);
-  } else if (o.hat === "bonnet") {
-    const [bx, by] = R([[cx + (side ? 6 * u : 0), crown + 0.16 * HH]])[0];
-    p.arc(bx, by, 0.5 * W, 0.2 * HH, 200, 340, 7 * u, BONNET_BRIM);
-    p.arc(bx, by, 0.5 * W + 3.5 * u, 0.2 * HH + 3.5 * u, 200, 340, 1.2 * u);
-    const cy = hc + H.b * 0.98;
-    p.stroke([[cx - 14 * u, cy - 4 * u], [cx, cy + 2 * u], [cx + 14 * u, cy - 4 * u]], 2 * u, BONNET_BRIM);
   }
 };
 
 // ---------------- bodies ----------------
 export type Arms = [P2[], P2[]];
 /** held prop; for the hammer the number is the strike 0 (raised) .. 1 (struck) */
-export type Prop = null | "icecream" | "shako" | ["hammer", number];
+export type Prop = null | "icecream" | ["hammer", number];
 
 const BUILD: Record<Build, { a: number; torso: number; legs: number; tw: number }> = {
   adult: { a: 118, torso: 1.1, legs: 1.4, tw: 0.8 },
@@ -505,17 +491,18 @@ export const bodyFront = (p: Pen, o: Outfit, opts: FrontOpts) => {
     return [S, [ex, S[1] + 0.48 * HH], [hx, chin + 1.04 * HH - Math.abs(fwd) * 9 * u]];
   };
   const sw = mode === "march" || mode === "stroll" ? Math.sin(two * phase) : 0;
-  // rifle at the order: butt by the right hip, held by the hanging right hand, muzzle past the crown
-  const R0: P2 = [300 + 47 * u, torsoBot + 0.12 * HH], R1: P2 = [300 + 64 * u, crown - 0.32 * HH];
-  const rifle = !!o.rifle && (mode === "march" || mode === "stand" || mode === "stroll");
+  // sarissa: a long spear held upright in the right hand; Persian wicker shield on the left forearm
+  const S0: P2 = [300 + 48 * u, torsoBot + 0.42 * HH], S1: P2 = [300 + 66 * u, crown - 0.95 * HH];
+  const spear = o.weapon === "sarissa" || o.weapon === "spear";
+  const shield = o.weapon === "shield";
   type Arm = { pts: [P2, P2, P2]; front: boolean };
   const arms: Arm[] = [];
   if (mode === "sit") for (const side of [-1, 1]) arms.push({ pts: [sh(side), [tcx + side * (1.1 * T.a + 6 * u), sh(side)[1] + 0.4 * HH], [tcx + side * (1.2 * T.a + 10 * u), torsoBot + 0.04 * HH]], front: false });
   else if (mode === "fall") for (const side of [-1, 1]) arms.push({ pts: [sh(side), [tcx + side * (1.15 * T.a + 12 * u), sh(side)[1] - 0.25 * HH], [tcx + side * (1.3 * T.a + 24 * u), sh(side)[1] - 0.68 * HH]], front: false });
   else {
-    arms.push({ pts: prop === "shako" ? hang(-1, 0) : hang(-1, -sw), front: false });
-    if (rifle) {
-      const G = lerp2(R0, R1, 0.1);
+    arms.push({ pts: shield ? hang(-1, 0) : hang(-1, -sw), front: shield });
+    if (spear) {
+      const G = lerp2(S0, S1, 0.34);
       arms.push({ pts: [sh(1), [tcx + 1.12 * T.a + 5 * u, sh(1)[1] + 0.45 * HH], G], front: false });
     } else if (wave !== undefined) {
       const S = sh(1);
@@ -531,10 +518,16 @@ export const bodyFront = (p: Pen, o: Outfit, opts: FrontOpts) => {
     } else arms.push({ pts: hang(1, sw), front: false });
   }
   const drawArm = (a: Arm) => { p.stroke(curve(a.pts[0], a.pts[1], a.pts[2]), 5.2 * u, armCol); p.dot(a.pts[2][0], a.pts[2][1], 5.5 * u); };
-  // behind the body: rifle, sword, arms
-  if (rifle) {
-    p.band([R0, R1], "#7a4b2a", 5 * u, 1.5 * u, "round");
-    p.band([lerp2(R0, R1, 0.6), R1], "#8d949c", 2.4 * u, 1.2 * u, "round");
+  // behind the body: cloak, spear, sword, arms
+  if (o.cape) {
+    const cp: P2[] = [[tcx - 0.95 * T.a, chin + 0.1 * HH], [tcx + 0.95 * T.a, chin + 0.1 * HH],
+      [tcx + 1.25 * T.a, torsoBot + 0.32 * HH], [tcx - 1.25 * T.a, torsoBot + 0.32 * HH]];
+    p.shadedFill(cp, o.cape, mul(o.cape, SH_CLOTH), light, 1.1 * T.a);
+    p.poly(cp, null, ow * 0.85);
+  }
+  if (spear) {
+    p.band([S0, S1], "#8a5a34", 4.6 * u, 1.5 * u, "round");
+    p.poly([[S1[0] - 6 * u, S1[1] + 12 * u], [S1[0], S1[1] - 22 * u], [S1[0] + 6 * u, S1[1] + 12 * u]], "#b9c0c6", 1.8 * u);
   }
   if (o.sword && mode !== "sit") {
     const s0: P2 = [tcx - 0.75 * T.a, torsoBot - 0.2 * HH];
@@ -583,32 +576,34 @@ export const bodyFront = (p: Pen, o: Outfit, opts: FrontOpts) => {
       p.band(Rh([[hx, hy + 12 * u], [hx, hy - 44 * u]]), "#8a5a34", 5 * u, 1.5 * u, "round");
       p.poly(Rh([[hx - 12 * u, hy - 58 * u], [hx + 20 * u, hy - 58 * u], [hx + 20 * u, hy - 42 * u], [hx - 12 * u, hy - 42 * u]]), "#7d848c", 2.2 * u);
       p.dot(hx, hy, 5.5 * u);
+    } else if (shield) {
+      const sx = hx - 16 * u, sy = hy - 4 * u;
+      p.ell(sx, sy, 30 * u, 38 * u, "#b08b4f", 2.4 * u);
+      for (let k = -2; k <= 2; k++) {
+        p.stroke([[sx + k * 9 * u, sy - 30 * u], [sx + k * 9 * u, sy + 30 * u]], 1.5 * u, "#7a5a32");
+        p.stroke([[sx - 25 * u, sy + k * 11 * u], [sx + 25 * u, sy + k * 11 * u]], 1.5 * u, "#7a5a32");
+      }
+      p.ell(sx, sy, 8 * u, 8 * u, "#9a7440", 1.6 * u);
+      p.dot(hx, hy, 5.5 * u);
     }
-  }
-  if (prop === "shako") { // carried by the left hand
-    const [hx, hy] = arms[0].pts[2];
-    p.poly([[hx - 14 * u, hy + 3 * u], [hx + 14 * u, hy + 3 * u], [hx + 16 * u, hy + 30 * u], [hx - 16 * u, hy + 30 * u]], "#3a3d47", 2.2 * u);
-    p.ell(hx, hy + 31 * u, 3.5 * u, 3.5 * u, "#2b7a4b", 1.5 * u);
-    p.dot(hx, hy, 5.5 * u);
   }
   // ---- head: rotates with the body, plus its own tilt about the chin ----
   const Ah = A + headTilt, [cpx, cpy] = rotAbout([300, chin], rad(A), [300, hipY]);
   p.rot = Ah ? [rad(Ah), 300, chin, cpx - 300, cpy - chin] : null;
-  hatBehind(p, o, H, 300, hc, light, thick, ow, false);
   const hp = blobPts(300, hc, H);
   p.shadedFill(hp, skin, mul(skin, SH_SKIN), light, H.a);
   p.inkRing(hp, ow, thick);
   hatOn(p, o, hp, H, 300, hc, light, seed, facing, false);
-  const brim = !!o.hat && o.hat !== "hair" && o.hat !== "bonnet" && o.hat !== "cap";
+  const brim = o.hat === "helm" || o.hat === "helm_gold" || o.hat === "crown";
   faceFront(p, 300, hc, W, expr, facing, look, lid, brim, skin, o.moustache, o.build === "stout");
   p.rot = null;
 };
 
 export type SideOpts = {
-  phase?: number; expr?: Expr; mode?: "march" | "stand" | "swing" | "push"; blink?: boolean | number; stomp?: number; pose?: number;
+  phase?: number; expr?: Expr; mode?: "march" | "stand" | "push"; blink?: boolean | number; stomp?: number; pose?: number;
   /** step length as a multiple of 0.8 m (370 units): matches 1.6 m/s at 2 steps/s; scale by the view's foreshortening */
   stride?: number; light?: number; seed?: number;
-  /** push mode: where the hands land at pose 1, in final canvas units (e.g. the swing kid's back) */
+  /** push mode: where the hands land at pose 1, in final canvas units */
   hand?: [number, number];
 };
 
@@ -618,9 +613,6 @@ const ik = (hip: P2, ank: P2, l1: number, l2: number): P2 => {
   const A = Math.acos(clamp((l1 * l1 + d * d - l2 * l2) / (2 * l1 * d), -1, 1)), k = Math.atan2(dy, dx) - A;
   return [hip[0] + l1 * Math.cos(k), hip[1] + l1 * Math.sin(k)];
 };
-
-/** hip height of the seated kid in `swing` mode (design units); swingKid seats the torso bottom on the plank */
-const SWING_HIP = 733;
 
 /** side view facing screen-right; march footfalls land at phase 0 (near foot) and 0.5 (far foot), like the front view.
  *  The stance foot is planted: it slides back at exactly the walking speed while the hip rises and falls over it. */
@@ -654,20 +646,13 @@ export const bodySide = (p: Pen, o: Outfit, opts: SideOpts) => {
     hipY = ankY - 0.87 * legLen;
     legs.push({ ank: [300 - 0.5 * legLen, ankY], pitch: rad(-8), near: false }, { ank: [300 + 0.32 * legLen, ankY], pitch: 0, near: true });
     lean = 14 * pose;
-  } else if (mode === "swing") {
-    hipY = SWING_HIP;
-    const a = rad(60 * pose);
-    for (const [dx, near] of [[-6, false], [0, true]] as const) {
-      const knee: P2 = [300 + l1 * 0.98 + dx * u, hipY + 6 * u];
-      legs.push({ ank: [knee[0] + l2 * Math.sin(a), knee[1] + l2 * Math.cos(a)], pitch: -a * 0.5, near });
-    }
   } else {
     legs.push({ ank: [300 - 4 * u, ankY], pitch: 0, near: false }, { ank: [300 + 4 * u, ankY], pitch: 0, near: true });
   }
   const torsoBot = hipY + 0.12 * HH, chin = torsoBot - Bd.torso * HH, hc = chin - H.b, crown = hc - H.b, hip: P2 = [300, hipY];
   p.rot = null;
   for (const L of legs) {
-    const knee = mode === "swing" ? ([300 + l1 * 0.98 + (L.near ? 0 : -6 * u), hipY + 6 * u] as P2) : ik(hip, L.ank, l1, l2);
+    const knee = ik(hip, L.ank, l1, l2);
     const hp0: P2 = [300 + (L.near ? 0 : -5 * u), hipY];
     p.stroke([hp0, knee, L.ank], 5.8 * u, L.near ? nearCol : farCol);
     const c = Math.cos(L.pitch), s = Math.sin(L.pitch);
@@ -685,11 +670,11 @@ export const bodySide = (p: Pen, o: Outfit, opts: SideOpts) => {
     const e: P2 = [S[0] + Math.sin(ang) * aLen * 0.5, S[1] + Math.cos(ang) * aLen * 0.5], a2 = ang + rad(16) * Math.sign(ang || 1);
     return [S, e, [e[0] + Math.sin(a2) * aLen * 0.5, e[1] + Math.cos(a2) * aLen * 0.5]];
   };
-  const rifle = !!o.rifle && (mode === "march" || mode === "stand");
-  const B0: P2 = [tcx + 0.72 * T.a, chin + 0.58 * HH], B1: P2 = [tcx - 0.95 * T.a - 22 * u, crown - 0.4 * HH];
+  const spear = o.weapon === "sarissa" || o.weapon === "spear";
+  const shield = o.weapon === "shield";
+  const P0: P2 = [tcx + 0.78 * T.a, chin + 0.5 * HH], P1: P2 = [tcx + 1.55 * T.a + 18 * u, crown - 0.85 * HH];
   let near: [P2, P2, P2], far: [P2, P2, P2] | null;
-  if (mode === "swing") { near = [S, [S[0] + 12 * u, S[1] - 0.16 * HH], [300 + 6 * u, chin - 0.3 * HH]]; far = [S, [S[0] + 8 * u, S[1] - 0.18 * HH], [300 + 2 * u, chin - 0.36 * HH]]; }
-  else if (mode === "push") {
+  if (mode === "push") {
     const reach = 0.55 * HH + 0.45 * HH * pose;
     let hN: P2 = [S[0] + reach, S[1] + 0.06 * HH];
     if (opts.hand) {
@@ -700,7 +685,8 @@ export const bodySide = (p: Pen, o: Outfit, opts: SideOpts) => {
     }
     near = [S, [(S[0] + hN[0]) / 2, (S[1] + hN[1]) / 2 + 0.06 * HH], hN];
     far = [S, [(S[0] + hN[0]) / 2 - 4 * u, (S[1] + hN[1]) / 2 - 0.02 * HH], [hN[0] - 6 * u, hN[1] - 0.08 * HH]];
-  } else if (rifle) { near = [S, [S[0] - 4 * u, S[1] + 0.42 * HH], B0]; far = mode === "march" ? swingArm(rad(30) * nearFwd) : swingArm(0); }
+  } else if (spear) { near = [S, [S[0] + 0.42 * T.a, S[1] + 0.32 * HH], P0]; far = mode === "march" ? swingArm(rad(30) * nearFwd) : swingArm(0); }
+  else if (shield) { near = [S, [S[0] + 0.5 * T.a, S[1] + 0.18 * HH], [S[0] + 1.15 * T.a, S[1] + 0.08 * HH]]; far = mode === "march" ? swingArm(rad(30) * nearFwd) : swingArm(0); }
   else { near = swingArm(rad(-30) * nearFwd); far = mode === "march" ? swingArm(rad(30) * nearFwd) : null; }
   if (far) { p.stroke(curve(far[0], far[1], far[2]), 5.2 * u, farArm); p.dot(far[2][0], far[2][1], 5.5 * u); }
   p.gradFill(tp, o.jacket, mul(o.jacket, SH_CLOTH), light);
@@ -710,38 +696,39 @@ export const bodySide = (p: Pen, o: Outfit, opts: SideOpts) => {
     if (!o.dress) for (let i = 0; i < 3; i++) { const y = chin + 0.16 * HH + i * 0.24 * HH; p.dot(tcx + 0.8 * T.a, y, 3 * u, INK); p.dot(tcx + 0.8 * T.a, y, 2.2 * u, o.buttons ?? shade(o.jacket, 0.7)); }
   });
   p.inkRing(tp, ow, thick);
-  if (rifle) {
-    p.band([B0, B1], "#7a4b2a", 5 * u, 1.5 * u, "round");
-    p.band([lerp2(B0, B1, 0.6), B1], "#8d949c", 2.4 * u, 1.2 * u, "round");
+  if (o.cape) {
+    const cp: P2[] = [[tcx - 0.7 * T.a, chin + 0.08 * HH], [tcx + 0.75 * T.a, chin + 0.08 * HH],
+      [tcx + 1.15 * T.a, torsoBot + 0.34 * HH], [tcx - 1.15 * T.a, torsoBot + 0.34 * HH]];
+    p.shadedFill(cp, o.cape, mul(o.cape, SH_CLOTH), light, 1.05 * T.a);
+    p.poly(cp, null, ow * 0.85);
+  }
+  if (spear) {
+    p.band([P0, P1], "#8a5a34", 4.6 * u, 1.5 * u, "round");
+    const d: P2 = [P1[0] - P0[0], P1[1] - P0[1]], m = Math.hypot(d[0], d[1]) || 1;
+    const tip: P2[] = [[P1[0] - (d[0] / m) * 26 * u - (d[1] / m) * 7 * u, P1[1] - (d[1] / m) * 26 * u + (d[0] / m) * 7 * u],
+      [P1[0] + (d[0] / m) * 12 * u, P1[1] + (d[1] / m) * 12 * u],
+      [P1[0] - (d[0] / m) * 26 * u + (d[1] / m) * 7 * u, P1[1] - (d[1] / m) * 26 * u - (d[0] / m) * 7 * u]];
+    p.poly(tip, "#b9c0c6", 1.8 * u);
   }
   p.stroke(curve(near[0], near[1], near[2]), 5.2 * u, armCol); p.dot(near[2][0], near[2][1], 5.5 * u);
+  if (shield) {
+    const sx = near[2][0] + 8 * u, sy = near[2][1] - 2 * u;
+    p.ell(sx, sy, 28 * u, 36 * u, "#b08b4f", 2.2 * u);
+    for (let k = -2; k <= 2; k++) {
+      p.stroke([[sx + k * 8 * u, sy - 29 * u], [sx + k * 8 * u, sy + 29 * u]], 1.4 * u, "#7a5a32");
+      p.stroke([[sx - 23 * u, sy + k * 10 * u], [sx + 23 * u, sy + k * 10 * u]], 1.4 * u, "#7a5a32");
+    }
+    p.ell(sx, sy, 7 * u, 7 * u, "#9a7440", 1.5 * u);
+  }
   // ---- head ----
   const hx = 300 + 4 * u;
-  hatBehind(p, o, H, hx, hc, light, thick, ow, true);
-  const hp = blobPts(hx, hc, H);
+const hp = blobPts(hx, hc, H);
   p.shadedFill(hp, skin, mul(skin, SH_SKIN), light, H.a);
   p.inkRing(hp, ow, thick);
   hatOn(p, o, hp, H, hx, hc, light, seed, 1, true);
-  const brim = !!o.hat && o.hat !== "hair" && o.hat !== "bonnet" && o.hat !== "cap";
+  const brim = o.hat === "helm" || o.hat === "helm_gold" || o.hat === "crown";
   faceSide(p, hx, hc, W, expr, lid, brim, skin, o.moustache, o.build === "stout");
   p.rot = null;
-};
-
-/** rope + seat + seated kid on a 700 x 2300 canvas; the pivot is design (350, 20); kid drawn at 0.92 scale */
-export const swingKid = (p: Pen, o: Outfit, kick: number, expr: Expr, light = DEF_LIGHT, blink: number = 0) => {
-  const rope = 1830, k = 1.1, HH = 2 * headBlob(5, BUILD[o.build ?? "adult"].a, 1).b;
-  // two ropes from the pivot to the ends of a wide plank, the kid framed between them: a single rope behind the kid
-  // ended at the cap and read as a hanging. Far rope behind the kid, near rope drawn over (clear of the face).
-  const seat = rope + 18, x0 = 150, x1 = 550;
-  p.line([[350, 20], [x0 + 16, seat + 4]], "#a07a4c", 10);
-  p.poly(rrect(x0, seat, x1, seat + 36, 10), "#b5653f", 9);
-  const g = p.g;
-  g.save();
-  g.translate(350 - 300 * k, rope + 18 - (SWING_HIP + 0.12 * HH) * k);
-  g.scale(k, k);
-  bodySide(new Pen(g), o, { expr, mode: "swing", pose: kick, light, seed: 5, blink });
-  g.restore();
-  p.line([[350, 20], [x1 - 16, seat + 4]], "#a07a4c", 10);
 };
 
 // ---------------- effects ----------------
@@ -767,25 +754,6 @@ export const fxBurst = (p: Pen, t: number, col = "#fff3b0", rays = 10, r0 = 40, 
   if (t < 0.5) p.ell(c, c, r0 * (1.4 - t), r0 * (1.4 - t), WHITE, 8);
 };
 
-/** water splash crown on an 800 x 800 canvas; t in 0..1 */
-export const fxSplash = (p: Pen, t: number) => {
-  const c = 400, size = 800, rise = Math.sin(Math.min(1, t * 1.3) * Math.PI);
-  const blue = "#bfe8ff", deep = "#6cc0f0";
-  if (rise > 0.02) {
-    const pts: P2[] = [];
-    for (let i = 0; i < 19; i++) {
-      const h = (i % 2 ? 260 : 130) * rise * (0.7 + 0.3 * Math.sin(i * 1.7));
-      pts.push([c - 330 + (660 * i) / 18, size - 120 - h]);
-    }
-    p.poly([...pts, [c + 330, size - 90], [c - 330, size - 90]], blue, 10);
-    p.ell(c, size - 100, 360, 46, deep, 10);
-  }
-  for (let i = 0; i < 8; i++) {
-    const a = rad(200 + i * 18), d = 120 + 380 * t, y = size - 160 + d * Math.sin(a) + 520 * t * t, r = 26 * (1 - t) + 6;
-    if (t > 0.08 && y < size - 40) p.ell(c + d * Math.cos(a), y, r, r * 1.25, blue, 7);
-  }
-};
-
 /** dust puff on a 300 x 300 canvas; t in 0..1 */
 export const fxPuff = (p: Pen, t: number) => {
   for (let i = 0; i < 5; i++) {
@@ -800,54 +768,6 @@ export const fxStars = (p: Pen, t: number) => {
     const a = t * Math.PI * 2 + (i * Math.PI) / 2, x = 210 + 150 * Math.cos(a), y = 110 + 40 * Math.sin(a), pts: P2[] = [];
     for (let k = 0; k < 10; k++) { const r = k % 2 ? 14 : 34, b = rad(k * 36 - 90); pts.push([x + r * Math.cos(b), y + r * Math.sin(b)]); }
     p.poly(pts, "#ffd84a", 6);
-  }
-};
-
-/** three jittering strain ticks on a 300 x 300 canvas */
-export const fxCreak = (p: Pen, t: number) => {
-  const j = 6 * Math.sin(t * 40);
-  for (const a of [-30, 0, 30]) {
-    const b = rad(a - 90);
-    p.stroke([[150 + 70 * Math.cos(b) + j, 230 + 70 * Math.sin(b)], [150 + 100 * Math.cos(b) + 10 + j, 230 + 100 * Math.sin(b)],
-      [150 + 130 * Math.cos(b) + j, 230 + 130 * Math.sin(b)]], 10);
-  }
-};
-
-/** flat water ring (drawn top-down) on a 600 x 600 canvas; t in 0..1 */
-export const fxRing = (p: Pen, t: number) => {
-  // thin light water rings (white crest, pale blue trailing rings), thinning as they spread
-  const g = p.g;
-  for (let k = 0; k < 3; k++) {
-    const u = t - k * 0.22;
-    if (u <= 0 || u >= 1) continue;
-    g.beginPath(); g.ellipse(300, 300, 60 + 230 * u, 60 + 230 * u, 0, 0, Math.PI * 2);
-    g.strokeStyle = k === 0 ? "#f6fcff" : "#cfe8fa"; g.lineWidth = 9 * (1 - u) + 3; g.stroke();
-  }
-};
-
-/** text-free sign on a 700 x 520 canvas: "no marching in step on the bridge". A bridge (deck + arch + piers), four
- *  identical pairs of marching legs in the same stride (in step), a bold red X over all of it. */
-export const fxSign = (p: Pen) => {
-  const g = p.g, RED = "#d42f2f";
-  p.poly(rrect(14, 14, 686, 506, 40), "#f6ecd2", 0);
-  p.poly(rrect(14, 14, 686, 506, 40), null, 14);
-  // bridge: deck, stone arch underneath, two piers
-  p.poly(rrect(70, 352, 630, 384, 8), "#8a5a3a", 9);
-  g.beginPath(); g.moveTo(112, 470); g.quadraticCurveTo(350, 300, 588, 470);
-  g.strokeStyle = INK; g.lineWidth = 16; g.lineCap = "round"; g.stroke();
-  for (const x of [88, 612]) p.poly(rrect(x - 16, 384, x + 16, 470, 4), "#8a5a3a", 9);
-  // four identical soldiers' legs mid-stride: same leg forward on every one = in step
-  for (const x of [150, 278, 406, 534]) {
-    p.poly(rrect(x - 30, 150, x + 30, 214, 14), "#357650", 9);                  // coat hem
-    p.stroke([[x - 8, 210], [x + 34, 262], [x + 46, 338]], 15, INK);           // front leg
-    p.stroke([[x + 6, 210], [x - 12, 274], [x - 36, 336]], 15, INK);           // back leg
-    p.poly(rrect(x + 30, 330, x + 74, 350, 9), INK, 0);                          // boots point forward
-    p.poly(rrect(x - 52, 328, x - 8, 348, 9), INK, 0);
-  }
-  // big red X
-  for (const [a, b] of [[[96, 70], [604, 452]], [[604, 70], [96, 452]]] as [[number, number], [number, number]][]) {
-    p.stroke([a, b], 58, "#ffffff");
-    p.stroke([a, b], 42, RED);
   }
 };
 
@@ -879,23 +799,6 @@ export const fxContact = (p: Pen, col: string) => {
   const gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
   for (const [r, k] of [[0, 0], [0.32, 0.02], [0.5, 0.22], [0.66, 0.58], [0.82, 0.88], [1, 1]] as const) gr.addColorStop(r, mix(col, WHITE, k));
   g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
-};
-
-/** floating wooden plank, side-on, on a 320 x 110 canvas */
-export const fxPlank = (p: Pen) => {
-  p.poly(rrect(14, 30, 306, 78, 10), "#a8744a", 9);
-  p.line([[40, 46], [150, 44], [270, 50]], "#7d5234", 4);
-  p.line([[60, 62], [200, 64], [284, 60]], "#7d5234", 4);
-  p.dot(36, 54, 5, INK); p.dot(284, 54, 5, INK);
-};
-
-/** floating marching drum (no text) on a 260 x 240 canvas: white shell, red hoops, ink zig-zag cord */
-export const fxDrum = (p: Pen) => {
-  p.poly(rrect(40, 70, 220, 190, 16), "#f1ece0", 9);
-  p.poly(rrect(32, 58, 228, 86, 12), "#c9373a", 8);
-  p.poly(rrect(32, 176, 228, 204, 12), "#c9373a", 8);
-  p.line([[52, 88], [82, 172], [112, 88], [142, 172], [172, 88], [202, 172]], INK, 6);
-  p.ell(130, 58, 98, 18, "#f7f3ea", 8);
 };
 
 /** soft ground contact blob on a 128 x 128 canvas, multiply colour (sRGB-encoded linear ratio) in the centre */

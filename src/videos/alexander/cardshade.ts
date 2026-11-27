@@ -39,7 +39,7 @@ vec3 outgoingLight = diffuseColor.rgb * tintK;
   {
     // INNER warm rim, golden only: the outermost ~2 px (at 1080 wide) of the HEAD skin / TORSO silhouette on the
     // sun-facing edge. No offset copy: we only test whether the next pixels toward the sun are outside the card.
-    // Hats, legs, rifles and other thin parts are skipped (inner sample must be skin, or torso at least ~40 units thick).
+    // Hats, legs, spears and other thin parts are skipped (inner sample must be skin, or torso at least ~40 units thick).
     float warm = smoothstep( 0.2, 0.4, 1.0 - uCharTint.b );
     float sl = length( sunV.xy );
     vec2 d2 = sunV.xy / max( sl, 1e-4 );

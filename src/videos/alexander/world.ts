@@ -1,17 +1,16 @@
 // One three.js world for Alexander at Gaugamela: a flat, open plain dressed with Kenney grass, scrub,
 // horizon trees and red/green camp stalls + banners. update(id, f, camera) poses sky, light, cast and
-// effects for shot `id` at frame f (a pure function of id + f). No bridge, river, quay or town.
+// effects for shot `id` at frame f (a pure function of id + f). Flat plain only.
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { staticFile } from "remotion";
 import { Batch, V, lam, buildPlain, Kit, Ray, kitClone } from "./build";
 import { ctex, grassHD, cloudHD } from "./paint";
-import { Pen, fxSign } from "./toon";
 import { LIGHTS, LOOK, LightPreset } from "./lights";
 import { TONE, CHAR, untone } from "./shade";
 import { NOINK } from "./ink";
-import { Pool, Actor, Fx, stage, SIGN_AT } from "./cast";
-import { FPS, D0, SHOTS, camAt, bridgeState, FOREGROUND, ShotDef } from "./story";
+import { Pool, Actor, Fx, stage } from "./cast";
+import { FPS, D0, SHOTS, camAt, FOREGROUND, ShotDef } from "./story";
 
 // ---------------- assets ----------------
 // Every scenery prop that may be loaded. The plain only uses grass, grass_large, plant_bush*, hedge,
@@ -73,7 +72,6 @@ export class World {
   private cloudMaps: Record<"day" | "golden", THREE.Texture[]>;
   private fgs: { o: THREE.Object3D; a: number; b: number }[] = [];
   private clouds: THREE.Mesh[] = [];
-  private sign = new THREE.Group();
   private frustum = new THREE.Frustum();
   private m4 = new THREE.Matrix4(); private v = new THREE.Vector3(); private sph = new THREE.Sphere();
 
@@ -129,17 +127,6 @@ export class World {
     b.build(R);
     buildPlain(R, kit, sightLines());
 
-    // ---- the announced rule's sign (shots 14-15; narrative prop, not scenery) ----
-    const board = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 1.04), new THREE.MeshBasicMaterial({ map: ctex("sign", 700, 520, (g) => fxSign(new Pen(g))), alphaTest: 0.5, color: 0xe6e6e6 }));
-    board.layers.set(NOINK);
-    board.position.set(SIGN_AT[0], D0 + 1.62, SIGN_AT[2] - 0.04); board.rotation.y = Math.PI;
-    const signWood = lam("signWood", () => ({ color: "#8a5a3c" }));
-    const back = new THREE.Mesh(new THREE.BoxGeometry(1.46, 1.1, 0.06), signWood); back.position.set(SIGN_AT[0], D0 + 1.62, SIGN_AT[2] + 0.0);
-    this.sign.add(board, back);
-    for (const s of [-1, 1]) { const p = new THREE.Mesh(new THREE.BoxGeometry(0.12, 2.15, 0.12), signWood); p.position.set(SIGN_AT[0] + s * 0.52, D0 + 1.07, SIGN_AT[2] + 0.07); this.sign.add(p); }
-    this.sign.traverse((o) => { o.castShadow = true; o.receiveShadow = true; });
-    R.add(this.sign);
-
     // near framing props, built once and toggled inside their own shot
     for (const fg of FOREGROUND) {
       const o = kitClone(kit, fg.kit, fg.s ?? 1);
@@ -171,7 +158,7 @@ export class World {
   private fx(i: number) { while (this.fxs.length <= i) this.fxs.push(new Fx(this.root)); return this.fxs[i]; }
 
   update(id: number, f: number, cam: THREE.PerspectiveCamera, scene: THREE.Scene) {
-    const t = f / FPS, s = SHOTS[id - 1], b = bridgeState(id, t), L = LIGHTS[s.light];
+    const t = f / FPS, s = SHOTS[id - 1], L = LIGHTS[s.light];
     // ---- camera ----
     const c = camAt(id, f);
     cam.position.set(...c.pos); cam.up.set(0, 1, 0); cam.lookAt(...c.look); cam.rotateZ(c.roll);
@@ -216,10 +203,9 @@ export class World {
     }
     // ---- foreground framing objects: inside their frames AND their own shot (a crossfade layer never shows them) ----
     for (const g of this.fgs) g.o.visible = f >= g.a && f < g.b && g.a < s.b && g.b > s.a;
-    this.sign.visible = id >= 14;
     // ---- cast + effects ----
     const right = V(0, 0, 0).setFromMatrixColumn(cam.matrixWorld, 0);
-    const st = stage(id, t, b, { pos: cam.position, right });
+    const st =          stage(id, t, null, { pos: cam.position, right });
     this.frustum.setFromProjectionMatrix(this.m4.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
     const tint = s.light === "golden" ? "#ffcf9e" : "#ffffff";
     let ai = 0;

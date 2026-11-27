@@ -1,5 +1,5 @@
-// Hand-painted look textures drawn on canvases (cached): grass, cobbles, stone courses, deck planks, water,
-// river bed, roof tiles, bricks, plaster facades with windows/doors/timber frames, iron chain links.
+// Hand-painted look textures drawn on canvases (cached): grass, stone courses, roof tiles, bricks,
+// plaster facades, clouds and character shadows.
 import * as THREE from "three";
 
 export const rng = (seed: number) => {
@@ -73,41 +73,6 @@ export const stone = (key = "stone", cols = ["#cbbfa6", "#bdb197", "#d4c8ae", "#
       x += w;
     }
   }
-});
-
-export const planks = () => ctex("planks", 512, 512, (g, r) => {
-  for (let i = 0; i < 16; i++) {
-    g.fillStyle = pick(r, ["#c68a52", "#b97c46", "#d39a5f", "#bf8550"]);
-    g.fillRect(0, i * 32, 512, 32);
-    g.strokeStyle = "rgba(120,70,35,.35)"; g.lineWidth = 1.5;
-    for (let k = 0; k < 3; k++) { const y = i * 32 + 6 + r() * 20; g.beginPath(); g.moveTo(0, y); g.bezierCurveTo(170, y + 4, 340, y - 4, 512, y + (r() - 0.5) * 4); g.stroke(); }
-    g.fillStyle = "#4a2f1c"; g.fillRect(0, i * 32, 512, 3);
-    const cut = r() * 512; g.fillRect(cut, i * 32, 3, 32);
-    g.fillStyle = "#3b2618"; for (const x of [20, 492]) { g.beginPath(); g.arc(x, i * 32 + 16, 2.5, 0, 7); g.fill(); }
-  }
-});
-
-export const beam = () => ctex("beam", 256, 256, (g, r) => {
-  g.fillStyle = "#a8743f"; g.fillRect(0, 0, 256, 256);
-  g.strokeStyle = "rgba(85,48,20,.16)"; g.lineWidth = 2.5;
-  for (let i = 0; i < 22; i++) { const y = r() * 256; g.beginPath(); g.moveTo(0, y); g.bezierCurveTo(90, y + 5, 170, y - 5, 256, y); g.stroke(); }
-});
-
-export const water = () => ctex("water", 512, 512, (g, r) => {
-  const gr = g.createLinearGradient(0, 0, 0, 512); gr.addColorStop(0, "#3d92da"); gr.addColorStop(0.5, "#3487d0"); gr.addColorStop(1, "#3d92da");
-  g.fillStyle = gr; g.fillRect(0, 0, 512, 512);
-  g.lineCap = "round";
-  for (let i = 0; i < 90; i++) {
-    const x = r() * 512, y = r() * 512, l = 30 + r() * 70;
-    g.strokeStyle = pick(r, ["rgba(140,205,245,.55)", "rgba(110,185,240,.5)", "rgba(220,245,255,.55)"]); g.lineWidth = 3 + r() * 3;
-    g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + l / 2, y - 6, x + l, y); g.stroke();
-  }
-  for (let i = 0; i < 40; i++) { g.fillStyle = "rgba(255,255,255,.8)"; g.fillRect(r() * 512, r() * 512, 6 + r() * 8, 2); }
-});
-
-export const bed = () => ctex("bed", 512, 512, (g, r) => {
-  g.fillStyle = "#a88f62"; g.fillRect(0, 0, 512, 512);
-  for (let i = 0; i < 260; i++) { g.fillStyle = pick(r, ["#8f7a52", "#bca37a", "#9c8a66", "#7d6c4c"]); g.beginPath(); g.ellipse(r() * 512, r() * 512, 4 + r() * 9, 3 + r() * 6, r() * 3, 0, 7); g.fill(); }
 });
 
 export const roof = (col: string) => ctex("roof" + col, 512, 512, (g, r) => {
@@ -240,20 +205,6 @@ const blotch = (g: G, x: number, y: number, rad: number, sx: number, rgb: string
   g.fillStyle = gr; g.fillRect(-rad, -rad, rad * 2, rad * 2);
   g.restore();
 };
-/** long, soft wood-grain stroke along +x; random offsets drawn once so the wrapped copy matches */
-const grain = (g: G, r: R, W: number, x: number, y: number, len: number, amp: number, lw: number, col: string) => {
-  const n = Math.max(2, Math.round(len / 180));
-  const dy = Array.from({ length: n + 1 }, () => (r() - 0.5) * 2 * amp);
-  wrapX(W, x, len, (xx) => {
-    g.strokeStyle = col; g.lineWidth = lw; g.lineCap = "round";
-    g.beginPath(); g.moveTo(xx, y + dy[0]);
-    for (let i = 1; i <= n; i++) {
-      const x1 = xx + (len * i) / n;
-      g.quadraticCurveTo(x1 - len / n / 2, y + (dy[i - 1] + dy[i]) / 2 + (i % 2 ? 0.3 : -0.3) * amp, x1, y + dy[i]);
-    }
-    g.stroke();
-  });
-};
 /** nail / bolt head with a small painted glint (ref: dark dots with a white catch-light) */
 const nail = (g: G, x: number, y: number, rad: number, col = "#3a2212") => {
   g.fillStyle = col; g.beginPath(); g.arc(x, y, rad, 0, TAU); g.fill();
@@ -261,84 +212,6 @@ const nail = (g: G, x: number, y: number, rad: number, col = "#3a2212") => {
 };
 
 // ---------------------------------------------------------------------------------------------------------------
-/** Deck top, transverse boards. 2048 px = 2 m x 2 m (1024 texels/m: the 0.5 m lens then magnifies ~5.8 px per
- *  texel, the same as the reference's closest deck shot, 10-90 % edge ramp ~4.8 px at 1080p).
- *  Canvas y runs along the bridge (z): 8 boards of 0.25 m = 256 px. world.ts deckTop uv -> [0, z / 2, 2.5, z / 2].
- *  Ref: board-to-board L* std 1.2-4.2 (ours 5-6), within-board 1.3-2.6, gaps ~4 % of the pitch (FWHM) dark brown
- *  #571e00-#6b2903 (dL* 40-48), sunlit lip +4..7 L*, shaded lip -3..-6 L*, nails + rare knots. */
-export const planksHD = () => ctex("planksHD", 2048, 2048, (g, r) => {
-  const S = 2048, B = 256, GAP = 12;
-  // albedo: under the current day light sunlit boards must then measure L* 72-80 on screen (ref #f8bb60, #dea04b,
-  // #e28c29, #ffab49). MAT round 3: the merged grade lifts deck chroma ~x1.4 and hue ~+10 deg (the #eaa45a set landed
-  // as lemon #f1b333, C* 70, h 80), so these are ochre / tan albedos (Lab L 61-69, C* 31-35, h 64-70): on screen
-  // ochre wood about C* 45, h 72-78
-  const fills = ["#c99669", "#c18e64", "#d19f6e", "#bb8961", "#c69466", "#c79b6f"];
-  for (let i = 0; i < 8; i++) {
-    const y = i * B;
-    g.save(); g.beginPath(); g.rect(0, y, S, B); g.clip();
-    g.fillStyle = jit(r, pick(r, fills), 0.05, 3, 0.08); g.fillRect(0, y, S, B);
-    for (let k = 0; k < 5; k++) { // broad tone drift along the board, +-2 L*
-      const x = U(r, 0, S), rad = U(r, 120, 260), light = r() > 0.5;
-      wrapX(S, x - rad * 3, rad * 6, (xx) => blotch(g, xx + rad * 3, y + B / 2, rad, 3, light ? "255,236,200" : "110,60,25", light ? 0.12 : 0.1));
-    }
-    for (let k = 0; k < 18; k++) { // grain: long, thin, clearly visible; never as dark or as wide as a seam
-      const light = r() < 0.25;
-      grain(g, r, S, U(r, 0, S), y + U(r, 16, B - 16), U(r, 500, 1600), U(r, 2, 8), U(r, 2, 4),
-        light ? "rgba(255,232,195,0.2)" : "rgba(95,48,18,0.3)");
-    }
-    for (let k = 0; k < 4; k++) // a few longer figure lines (darker, still thinner than a seam)
-      grain(g, r, S, U(r, 0, S), y + U(r, 30, B - 30), U(r, 900, 1900), U(r, 4, 10), 3.5, "rgba(70,32,10,0.4)");
-    if (r() < 0.35) { // knot, about one board in three
-      const kx = U(r, 120, S - 120), ky = y + U(r, 70, B - 70), rx = U(r, 14, 24), ry = rx * U(r, 0.45, 0.6);
-      g.strokeStyle = "rgba(140,82,36,0.20)"; g.lineWidth = 2;
-      g.beginPath(); g.ellipse(kx, ky, rx * 2.3, ry * 1.9, 0, 0, TAU); g.stroke();
-      g.fillStyle = "rgba(150,88,38,0.30)"; g.beginPath(); g.ellipse(kx, ky, rx, ry, 0, 0, TAU); g.fill();
-      g.strokeStyle = "rgba(105,55,22,0.55)"; g.lineWidth = 2.5; g.stroke();
-    }
-    for (let k = 0; k < 3; k++) blotch(g, U(r, 100, S - 100), y + U(r, 40, B - 40), U(r, 40, 110), 1.6, "120,70,30", 0.06); // wear
-    // board edges: sunlit lip on one side, soft darkening on the other
-    g.fillStyle = "rgba(255,238,200,0.35)"; g.fillRect(0, y + GAP / 2 + 1, S, 3);
-    const sh = g.createLinearGradient(0, y + B - GAP / 2 - 18, 0, y + B - GAP / 2);
-    sh.addColorStop(0, "rgba(80,35,10,0)"); sh.addColorStop(1, "rgba(80,35,10,0.24)");
-    g.fillStyle = sh; g.fillRect(0, y + B - GAP / 2 - 18, S, 18);
-    // one butt joint per board per tile (staggered), nailed both sides; joist nails every 1 m
-    const jx = U(r, 90, S - 90);
-    g.fillStyle = "#24110a"; g.fillRect(jx - 3, y, 7, B);
-    g.fillStyle = "rgba(255,238,200,0.30)"; g.fillRect(jx + 4, y, 2, B);
-    for (const nx of [jx - 24, jx + 24]) for (const f of [0.28, 0.72]) nail(g, nx, y + B * f, 5, "#22140c");
-    for (const nx of [512, 1536]) for (const f of [0.3, 0.7]) nail(g, nx + U(r, -3, 3), y + B * f, 5, "#22140c");
-    g.restore();
-  }
-  for (let i = 0; i <= 8; i++) { // seams last: 12 px near-black core + 3 px soft rim (~5 % of the pitch: survives mips)
-    g.fillStyle = "rgba(40,18,8,0.6)"; g.fillRect(0, i * B - GAP / 2 - 3, S, GAP + 6);
-    g.fillStyle = "#1c0c05"; g.fillRect(0, i * B - GAP / 2, S, GAP);
-  }
-});
-
-/** Deck side beams / stringers: 1024 x 512 = 3 m along the beam x 1 m (matches the side uv: z / 3, height in m).
- *  Ours rendered #231001 (L* 7, reads as a black hole); ref timber in shade stays at L* 27-34 (#77331b, #632918). */
-export const beamHD = () => ctex("beamHD", 1024, 512, (g, r) => {
-  const W = 1024, H = 512, T = H / 7; // 0.143 m timbers
-  for (let k = 0; k < 7; k++) {
-    const y = k * T;
-    g.save(); g.beginPath(); g.rect(0, y, W, T); g.clip();
-    g.fillStyle = pick(r, ["#a8743f", "#9e6b39", "#b07a44"]); g.fillRect(0, y, W, T);
-    for (let i = 0; i < 6; i++) {
-      const light = r() < 0.3;
-      grain(g, r, W, U(r, 0, W), y + U(r, 8, T - 8), U(r, 250, 700), U(r, 1.5, 4), U(r, 1.5, 3), light ? "rgba(255,232,190,0.12)" : "rgba(85,48,20,0.16)");
-    }
-    g.fillStyle = "rgba(255,235,195,0.30)"; g.fillRect(0, y + 3, W, 3);
-    const sh = g.createLinearGradient(0, y + T - 12, 0, y + T);
-    sh.addColorStop(0, "rgba(60,28,8,0)"); sh.addColorStop(1, "rgba(60,28,8,0.26)");
-    g.fillStyle = sh; g.fillRect(0, y + T - 12, W, 12);
-    const jx = U(r, 120, W - 120);
-    g.fillStyle = "#4a2510"; g.fillRect(jx - 2, y, 4, T);
-    for (const bx of [jx - 30, jx + 30]) nail(g, bx, y + T / 2, 7, "#2f2a2a");
-    g.restore();
-    g.fillStyle = "#4a2510"; g.fillRect(0, y - 1.5, W, 3); // seam between timbers
-  }
-});
-
 /** Ashlar courses, 1024 px per tile: with boxGeo tile 2 (towers) courses are 0.25 m at 512 texels/m; with the 4 m
  *  quad tile (quay walls) 0.5 m blocks. Ref: blocks #c2b2a5 / #cdbdb0 (C* 5-12), mortar dL* -14..-20 and only
  *  2.8-3.6 px wide at 1080p (ours #503f26, 5.4 px, yellow C* 18), top bevel +5 L*, bottom -3 L*, 2-4 px speckles,
@@ -619,44 +492,6 @@ export const facadeHD = (key: string, wm: number, hm: number, o: { wall: string;
   });
 };
 
-/** River marks as a DATA texture for the water shader (world.ts): R = crest, G = trough, B = glint; 1024 px = 8 m.
- *  Two instances: a sparse one for the near band and a dense one sampled at 40 m tiles for the far band, because the
- *  ref thins the marks out towards the camera (area far 1.5-5 %, mid 0-1.6 %, near 0-0.9 %; ours 4-12 % everywhere).
- *  Ref marks: 12-30 px wide at 1080p (p90 36-97), 3-6 px tall, aspect 3-6, crest +8..+13 L* with a trough
- *  -8..-9 L* right under it, thin glint lines 1-3 x 30-100 px. The marks are short, deep, randomly turned arcs
- *  (isotropic on average): foreshortening alone then makes horizontal dashes on screen from ANY heading (aspect
- *  1 / sin(grazing) = 3.4 at 17 deg, 5.8 at 10 deg); ours drew 30-100 px strokes along u, which turn into dots /
- *  vertical streaks when the camera looks along the river. In reel-kit set colorSpace = THREE.NoColorSpace. */
-export const waterMarks = (key: string, nCrest: number, nGlint: number) => ctex("waterMarks" + key, 1024, 1024, (g, r) => {
-  const S = 1024;
-  g.fillStyle = "#000"; g.fillRect(0, 0, S, S);
-  g.globalCompositeOperation = "lighter"; // channels add independently
-  g.lineCap = "round";
-  for (let i = 0; i < nCrest; i++) {
-    const x = U(r, 0, S), y = U(r, 0, S), w = U(r, 18, 44), sag = w * U(r, 0.3, 0.45), lw = U(r, 3, 5), a = U(r, 0, Math.PI);
-    wrap2(S, S, x, y, w, (xx, yy) => {
-      g.save(); g.translate(xx, yy); g.rotate(a);
-      const arc = (dy: number, col: string, k: number) => {
-        g.strokeStyle = col; g.lineWidth = lw * k;
-        g.beginPath(); g.moveTo(-w / 2, dy); g.quadraticCurveTo(0, dy - sag * 2, w / 2, dy); g.stroke();
-      };
-      arc(0, "rgb(255,0,0)", 1);          // crest
-      arc(lw * 1.5, "rgb(0,255,0)", 0.9); // trough right under it
-      g.restore();
-    });
-  }
-  for (let i = 0; i < nGlint; i++) { // glints: long thin straight lines
-    const x = U(r, 0, S), y = U(r, 0, S), len = U(r, 40, 140), lw = U(r, 1.2, 2.4), a = U(r, 0, Math.PI);
-    wrap2(S, S, x, y, len, (xx, yy) => {
-      g.save(); g.translate(xx, yy); g.rotate(a); g.strokeStyle = "rgb(0,0,255)"; g.lineWidth = lw;
-      g.beginPath(); g.moveTo(-len / 2, 0); g.lineTo(len / 2, 0); g.stroke(); g.restore();
-    });
-  }
-  g.globalCompositeOperation = "source-over";
-});
-export const waterNear = () => waterMarks("near", 28, 5);  // ~0.3 % crest area
-export const waterFar = () => waterMarks("far", 220, 30);  // ~2.5 % crest + glints, at 40 m tiles
-
 /** Cloud sprite, 1024 x 512, three painted tones and a flat soft bottom, no outline.
  *  Ref cumulus: lit crown #f1f6fc-#fbfafd (L* 96-98, warm in haze #faedd7), mid #dadae9-#e5edf9, lavender-blue
  *  underside #b6c1f2 / #c7cedf / #d1d4e1 (L* 79-86) mostly in the bottom third, edge ramp 8-20 px at 1080p
@@ -717,4 +552,3 @@ export const chainHD = () => ctex("chainHD", 256, 1024, (g) => {
     }
   }
 });
-
